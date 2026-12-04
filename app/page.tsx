@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Image from 'next/image';
 import { Trophy, Users, Calendar, Settings, ChevronRight, TrendingUp, TrendingDown, Minus, RefreshCw, Bot, Zap, Shield, Shuffle, Infinity, Wrench, PieChart, ArrowRightLeft, Navigation, Swords } from 'lucide-react';
@@ -12,6 +12,7 @@ import {
   GIRONE_B_CALENDAR,
   CUP_TIMELINE,
   PLAYOFF_BRACKET,
+  PlayoffMatchConfig,
   calculateCupMatchResult,
   calculateGroupStandings
 } from '../lib/coppa';
@@ -63,19 +64,19 @@ const BOOSTER_TYPES = [
 ];
 
 const DEFAULT_LEADERBOARD = [
-  { username: 'domenico ghionda', name: 'Habibi motorsport F1 team', totalScore: 9689, rank: 1 },
-  { username: 'Piergiorgio Tunzi', name: 'Alette', totalScore: 9007, rank: 2 },
-  { username: 'gianluca tunzi', name: 'Tunzi Hyperflux Racing', totalScore: 8980, rank: 3 },
-  { username: 'Francesco Tullo', name: 'MERDECESS AMG FORMULA 1 TEAM', totalScore: 8557, rank: 4 },
-  { username: 'federico russo', name: 'AvvocatoSenior F1 team', totalScore: 8532, rank: 5 },
-  { username: 'raul sisto', name: 'Legione del centauro', totalScore: 8307, rank: 6 },
-  { username: 'Davide Milella', name: 'Cavallino Arrapante', totalScore: 8048, rank: 7 },
-  { username: 'Vittorio Sisto', name: 'Beavers', totalScore: 7921, rank: 8 },
-  { username: 'Valerio Maniscalco', name: 'Speed and Power', totalScore: 7899, rank: 9 },
-  { username: 'elena russo', name: 'Nenacrochet', totalScore: 7408, rank: 10 },
-  { username: 'Christian Busco', name: 'Dinoco F1 team', totalScore: 7375, rank: 11 },
-  { username: 'Luca Siciliani', name: 'Scuderia Sbinnati', totalScore: 6949, rank: 12 },
-  { username: 'Eryk Karwasinskí', name: 'G. Mazzoni Gufo Racing', totalScore: 6068, rank: 13 }
+  { username: 'domenico ghionda', name: 'Habibi motorsport F1 team', totalScore: 10224, rank: 1 },
+  { username: 'gianluca tunzi', name: 'Tunzi Hyperflux Racing', totalScore: 9554, rank: 2 },
+  { username: 'Piergiorgio Tunzi', name: 'Alette', totalScore: 9510, rank: 3 },
+  { username: 'Francesco Tullo', name: 'MERDECESS AMG FORMULA 1 TEAM', totalScore: 9134, rank: 4 },
+  { username: 'federico russo', name: 'AvvocatoSenior F1 team', totalScore: 8946, rank: 5 },
+  { username: 'raul sisto', name: 'Legione del centauro', totalScore: 8806, rank: 6 },
+  { username: 'Davide Milella', name: 'Cavallino Arrapante', totalScore: 8543, rank: 7 },
+  { username: 'Vittorio Sisto', name: 'Beavers', totalScore: 8374, rank: 8 },
+  { username: 'Valerio Maniscalco', name: 'Speed and Power', totalScore: 8288, rank: 9 },
+  { username: 'Christian Busco', name: 'Dinoco F1 team', totalScore: 7965, rank: 10 },
+  { username: 'elena russo', name: 'Nenacrochet', totalScore: 7780, rank: 11 },
+  { username: 'Luca Siciliani', name: 'Scuderia Sbinnati', totalScore: 7332, rank: 12 },
+  { username: 'Eryk Karwasinskí', name: 'G. Mazzoni Gufo Racing', totalScore: 6348, rank: 13 }
 ];
 
 function DashboardContent() {
@@ -96,6 +97,52 @@ function DashboardContent() {
   const [coppaPhase, setCoppaPhase] = useState<'gironi' | 'finale'>('finale');
   const [coppaMatchdayA, setCoppaMatchdayA] = useState<number>(1);
   const [coppaMatchdayB, setCoppaMatchdayB] = useState<number>(1);
+  const bracketScrollRef = useRef<HTMLDivElement | null>(null);
+  const [bracketHasOverflow, setBracketHasOverflow] = useState<boolean>(false);
+
+  const syncBracketScrollThumb = (el: HTMLDivElement) => {
+    const thumb = document.getElementById('finale-scroll-thumb');
+    const hasOverflow = el.scrollWidth > el.clientWidth + 2;
+    setBracketHasOverflow(hasOverflow);
+    if (thumb && hasOverflow) {
+      const maxScroll = el.scrollWidth - el.clientWidth;
+      const scrollRatio = maxScroll > 0 ? el.scrollLeft / maxScroll : 0;
+      const thumbWidthPercent = (el.clientWidth / el.scrollWidth) * 100;
+      const maxMargin = 100 - thumbWidthPercent;
+      thumb.style.width = `${thumbWidthPercent}%`;
+      thumb.style.marginLeft = `${scrollRatio * maxMargin}%`;
+    }
+  };
+
+  const scrollBracketTo = (target: 'left' | 'center' | 'right') => {
+    const el = bracketScrollRef.current;
+    if (!el) return;
+    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+    const left = target === 'left' ? 0 : target === 'right' ? maxScroll : maxScroll / 2;
+    el.scrollTo({ left, behavior: 'smooth' });
+  };
+
+  useEffect(() => {
+    if (activeTab !== 'coppa' || coppaPhase !== 'finale') return;
+    const el = bracketScrollRef.current;
+    if (!el) return;
+
+    const updateAndCenter = (center: boolean) => {
+      const maxScroll = el.scrollWidth - el.clientWidth;
+      if (center && maxScroll > 2) {
+        el.scrollLeft = maxScroll / 2;
+      }
+      syncBracketScrollThumb(el);
+    };
+
+    const rafId = requestAnimationFrame(() => updateAndCenter(true));
+    const onResize = () => updateAndCenter(false);
+    window.addEventListener('resize', onResize);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [activeTab, coppaPhase]);
 
   // Settings State
   // const [isSettingsOpen, setIsSettingsOpen] = useState(false); // Disattivato
@@ -304,9 +351,14 @@ function DashboardContent() {
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-3">
-              <span className="text-xs font-mono font-bold text-[#F5A623] bg-[#F5A623]/10 border border-[#F5A623]/30 px-3 py-1.5 rounded-full uppercase">
-                FASE FINALE IN CORSO - SEMIFINALI
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              <span className="inline-flex items-center gap-2 text-xs font-mono font-bold text-[#F5A623] bg-[#F5A623]/10 border border-[#F5A623]/35 px-3.5 py-1.5 rounded-full uppercase shadow-[0_0_15px_rgba(245,166,35,0.15)]">
+                <img
+                  src="https://flagcdn.com/w40/ae.png"
+                  alt="Abu Dhabi"
+                  className="w-4 h-3 object-cover rounded-[2px]"
+                />
+                <span>GRAN FINALE • {PLAYOFF_BRACKET.final.andataGp} (R{PLAYOFF_BRACKET.final.calendarRound ?? 23} • {PLAYOFF_BRACKET.final.andataDate})</span>
               </span>
             </div>
           </div>
@@ -454,7 +506,9 @@ function DashboardContent() {
                         }`}>
                         {item.stage}
                       </span>
-                      <span className="text-[10px] font-mono text-slate-500 mt-1">{item.date}</span>
+                      <span className={`text-[10px] font-mono mt-1 ${isNextGironeGP ? 'text-amber-300 font-bold' : 'text-slate-500'}`}>
+                        {'calendarRound' in item && item.calendarRound ? `R${item.calendarRound} • ${item.date}` : item.date}
+                      </span>
                     </div>
                   );
                 })}
@@ -801,11 +855,70 @@ function DashboardContent() {
               </div>
             </div>
           ) : (
-            <div className="bg-[#0B132B] border border-slate-700/60 rounded-xl p-4 sm:p-8 shadow-2xl relative overflow-hidden">
-              <div 
+            <div className="bg-gradient-to-b from-[#0E1730] via-[#0A1126] to-[#070D1D] border border-slate-700/60 rounded-2xl p-3 sm:p-6 shadow-[0_24px_60px_rgba(0,0,0,0.65)] relative overflow-x-clip">
+              {/* Ambient motorsport grid & central gold spotlight */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 opacity-[0.07]"
+                style={{
+                  backgroundImage: 'radial-gradient(circle at 1px 1px, #F5A623 1px, transparent 0)',
+                  backgroundSize: '24px 24px'
+                }}
+              ></div>
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-[26rem] bg-[radial-gradient(ellipse_at_center,rgba(245,166,35,0.14)_0%,transparent_68%)]"
+              ></div>
+
+              {/* Top Arena Bar: Path overview & smart scroll jump pills */}
+              <div className="relative z-10 flex flex-col sm:flex-row items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-800/80">
+                <div className="flex items-center gap-2.5">
+                  <span className="inline-flex h-2 w-2 rounded-full bg-[#F5A623] shadow-[0_0_8px_#F5A623]"></span>
+                  <span className="text-[11px] font-black tracking-[0.18em] text-slate-200 uppercase">
+                    TABELLONE FASE FINALE
+                  </span>
+                  <span className="hidden md:inline-flex items-center gap-1.5 text-[10px] font-mono text-slate-400 bg-slate-900/70 border border-slate-800 px-2.5 py-0.5 rounded-full">
+                    <span>QUARTI A/R</span>
+                    <span className="text-[#F5A623]">→</span>
+                    <span>SEMIFINALI</span>
+                    <span className="text-[#F5A623]">→</span>
+                    <span className="text-amber-300 font-bold">FINALE R{PLAYOFF_BRACKET.final.calendarRound ?? 23}</span>
+                  </span>
+                </div>
+
+                {bracketHasOverflow && (
+                  <div className="flex items-center gap-1.5 bg-[#080F22]/90 p-1 rounded-full border border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => scrollBracketTo('left')}
+                      className="px-2.5 py-1 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider text-slate-300 hover:bg-slate-800/80 hover:text-[#F5A623] transition-colors"
+                    >
+                      ◀ Quarti SX
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => scrollBracketTo('center')}
+                      className="px-3 py-1 rounded-full text-[10px] font-mono font-black uppercase tracking-wider bg-gradient-to-r from-[#F5A623] to-[#D97706] text-[#0B132B] shadow-[0_0_12px_rgba(245,166,35,0.35)] hover:brightness-110 transition-all"
+                    >
+                      🏆 Finale
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => scrollBracketTo('right')}
+                      className="px-2.5 py-1 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider text-slate-300 hover:bg-slate-800/80 hover:text-[#F5A623] transition-colors"
+                    >
+                      Quarti DX ▶
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div
+                ref={bracketScrollRef}
                 id="finale-scroll-box"
                 onMouseDown={(e) => {
                   const el = e.currentTarget;
+                  if (el.scrollWidth <= el.clientWidth) return;
                   const startX = e.clientX;
                   const scrollLeft = el.scrollLeft;
 
@@ -822,57 +935,64 @@ function DashboardContent() {
                   window.addEventListener('mousemove', onMouseMove);
                   window.addEventListener('mouseup', onMouseUp);
                 }}
-                onScroll={(e) => {
-                  const el = e.currentTarget;
-                  const thumb = document.getElementById('finale-scroll-thumb');
-                  if (thumb && el.scrollWidth > el.clientWidth) {
-                    const maxScroll = el.scrollWidth - el.clientWidth;
-                    const scrollRatio = el.scrollLeft / maxScroll;
-                    const thumbWidthPercent = (el.clientWidth / el.scrollWidth) * 100;
-                    const maxMargin = 100 - thumbWidthPercent;
-                    thumb.style.width = `${thumbWidthPercent}%`;
-                    thumb.style.marginLeft = `${scrollRatio * maxMargin}%`;
-                  }
-                }}
-                className="overflow-x-auto pb-2 pt-2 scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden cursor-grab active:cursor-grabbing select-none"
+                onScroll={(e) => syncBracketScrollThumb(e.currentTarget)}
+                className={`bracket-scroller overflow-x-auto pb-3 pt-2 scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden select-none relative z-10 ${
+                  bracketHasOverflow ? 'cursor-grab active:cursor-grabbing' : ''
+                }`}
               >
-                <div className="min-w-[980px] grid grid-cols-3 gap-8 items-start relative py-4">
+                {(() => {
+                  const leftQFs = PLAYOFF_BRACKET.quarterFinals.slice(0, 2);
+                  const rightQFs = PLAYOFF_BRACKET.quarterFinals.slice(2, 4);
+                  const sfLeft = PLAYOFF_BRACKET.semiFinals[0];
+                  const sfRight = PLAYOFF_BRACKET.semiFinals[1];
+                  const fin = PLAYOFF_BRACKET.final;
 
-                  {/* Column 1: QUARTI DI FINALE */}
-                  <div className="space-y-4">
-                    <h3 className="text-center font-black text-[#F5A623] tracking-widest text-xs uppercase mb-4 flex items-center justify-center gap-2">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#F5A623]"></span>
-                      QUARTI DI FINALE (ANDATA & RITORNO)
-                    </h3>
+                  const formatDiff = (diff?: number | null) => {
+                    if (diff === null || diff === undefined) return '';
+                    return diff > 0 ? `+${diff}` : `${diff}`;
+                  };
 
-                    {PLAYOFF_BRACKET.quarterFinals.map((qf) => {
-                      const isWinnerA = qf.winner === qf.teamA;
-                      const isWinnerB = qf.winner === qf.teamB;
-                      const hasPlayed = qf.scoreAndataA !== null && qf.scoreRitornoA !== null;
+                  const renderQuarterFinalCard = (qf: PlayoffMatchConfig) => {
+                    const isWinnerA = qf.winner === qf.teamA;
+                    const isWinnerB = qf.winner === qf.teamB;
+                    const hasPlayed = qf.scoreAndataA !== null && qf.scoreRitornoA !== null;
 
-                      return (
-                        <div key={qf.id} className="relative bg-[#131C38] border border-slate-700/80 rounded-lg p-3 text-xs shadow-lg transition-all hover:border-[#F5A623]/60 group">
-                          <div className="absolute -top-1 -left-1 w-2.5 h-2.5 border-t-2 border-l-2 border-[#F5A623]"></div>
-                          <div className="absolute -bottom-1 -right-1 w-2.5 h-2.5 border-b-2 border-r-2 border-[#F5A623]"></div>
+                    return (
+                      <article className="relative flex-1 min-w-0 bg-[#101A35]/90 backdrop-blur-md border border-slate-700/60 hover:border-[#F5A623]/55 rounded-2xl overflow-clip shadow-[0_12px_30px_rgba(0,0,0,0.4)] transition-all duration-200 group">
+                        {/* Subtle top shimmer line */}
+                        <div className="h-[2px] w-full bg-gradient-to-r from-transparent via-slate-500/40 to-transparent group-hover:via-[#F5A623]/70 transition-colors"></div>
 
-                          <div className="flex items-center justify-between text-[10px] font-mono font-bold text-slate-400 mb-2 border-b border-slate-700/60 pb-1.5">
-                            <span className="text-[#F5A623] font-black">{qf.name}</span>
+                        <div className="p-3 text-xs">
+                          {/* Card Header */}
+                          <div className="flex items-center justify-between gap-2 mb-2.5 pb-2 border-b border-slate-800/90">
+                            <span className="text-[10px] font-mono font-black tracking-[0.14em] text-[#F5A623] uppercase">
+                              {qf.name}
+                            </span>
                             {hasPlayed ? (
-                              <span className="bg-emerald-950 text-emerald-300 border border-emerald-500/50 px-2 py-0.5 rounded text-[9px] font-black tracking-wider shadow-sm">
-                                AGGREGATO: {qf.aggPtsA} - {qf.aggPtsB}
+                              <span className="inline-flex items-center gap-1 bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full text-[9px] font-mono font-bold tabular-nums">
+                                AGG. {qf.aggPtsA}-{qf.aggPtsB}
                               </span>
                             ) : (
-                              <span className="text-slate-400 font-semibold">{qf.andataDate} & {qf.ritornoDate}</span>
+                              <span className="text-[9px] font-mono text-slate-400">
+                                {qf.andataDate} · {qf.ritornoDate}
+                              </span>
                             )}
                           </div>
 
-                          <div className="space-y-2">
+                          {/* Teams Stack */}
+                          <div className="space-y-1.5">
                             {/* Team A */}
-                            <div className={`flex items-center justify-between p-1.5 rounded transition-colors ${
-                              isWinnerA ? 'bg-[#F5A623]/15 border-l-2 border-l-[#F5A623]' : isWinnerB ? 'opacity-60' : ''
-                            }`}>
-                              <div className="flex items-center space-x-2.5 min-w-0">
-                                <div className={`w-7 h-7 rounded-full border ${isWinnerA ? 'border-[#F5A623]' : 'border-slate-700'} bg-[#0B1226] overflow-hidden flex-shrink-0 flex items-center justify-center shadow-sm`}>
+                            <div
+                              className={`flex items-center justify-between gap-2 px-2 py-1.5 rounded-xl transition-colors ${
+                                isWinnerA
+                                  ? 'bg-gradient-to-r from-[#F5A623]/15 via-[#F5A623]/5 to-transparent ring-1 ring-inset ring-[#F5A623]/30'
+                                  : isWinnerB
+                                    ? 'opacity-50'
+                                    : 'bg-slate-900/40'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <div className={`w-7 h-7 rounded-full border ${isWinnerA ? 'border-[#F5A623] shadow-[0_0_10px_rgba(245,166,35,0.25)]' : 'border-slate-700'} bg-[#0B1226] overflow-hidden flex-shrink-0 flex items-center justify-center`}>
                                   <img
                                     src={`/api/drive-images?type=team&name=${encodeURIComponent(qf.teamA)}&v=1`}
                                     alt={qf.teamA}
@@ -882,33 +1002,37 @@ function DashboardContent() {
                                   />
                                 </div>
                                 <div className="flex flex-col min-w-0">
-                                  <span className={`font-bold truncate text-[11px] leading-tight ${isWinnerA ? 'text-[#F5A623]' : 'text-white'}`}>
+                                  <span title={qf.teamA} className={`font-bold truncate text-[11.5px] leading-snug ${isWinnerA ? 'text-[#F5A623]' : 'text-slate-100'}`}>
                                     {qf.teamA} {isWinnerA && '🏆'}
                                   </span>
-                                  <span className="text-[9px] text-[#F5A623]/80 font-medium leading-tight">{qf.teamALabel}</span>
+                                  <span className="text-[9.5px] text-slate-400 font-medium leading-tight">{qf.teamALabel}</span>
                                 </div>
                               </div>
-                              <div className="flex items-center ml-2 flex-shrink-0">
+                              <div className="flex items-center flex-shrink-0">
                                 {hasPlayed ? (
-                                  <span className={`font-mono text-xs font-black px-2 py-0.5 rounded ${
-                                    isWinnerA ? 'bg-[#F5A623] text-[#0B132B]' : 'bg-slate-800 text-slate-400'
+                                  <span className={`font-mono tabular-nums text-[11px] font-black px-2 py-0.5 rounded-lg ${
+                                    isWinnerA ? 'bg-[#F5A623] text-[#0B132B] shadow-sm' : 'bg-slate-800/90 text-slate-400'
                                   }`}>
                                     {qf.aggPtsA} PT
                                   </span>
                                 ) : (
-                                  <span className="font-mono font-bold text-slate-400">-</span>
+                                  <span className="font-mono font-bold text-slate-500 px-1.5">-</span>
                                 )}
                               </div>
                             </div>
 
-                            <div className="border-t border-slate-800"></div>
-
                             {/* Team B */}
-                            <div className={`flex items-center justify-between p-1.5 rounded transition-colors ${
-                              isWinnerB ? 'bg-[#F5A623]/15 border-l-2 border-l-[#F5A623]' : isWinnerA ? 'opacity-60' : ''
-                            }`}>
-                              <div className="flex items-center space-x-2.5 min-w-0">
-                                <div className={`w-7 h-7 rounded-full border ${isWinnerB ? 'border-[#F5A623]' : 'border-slate-700'} bg-[#0B1226] overflow-hidden flex-shrink-0 flex items-center justify-center shadow-sm`}>
+                            <div
+                              className={`flex items-center justify-between gap-2 px-2 py-1.5 rounded-xl transition-colors ${
+                                isWinnerB
+                                  ? 'bg-gradient-to-r from-[#F5A623]/15 via-[#F5A623]/5 to-transparent ring-1 ring-inset ring-[#F5A623]/30'
+                                  : isWinnerA
+                                    ? 'opacity-50'
+                                    : 'bg-slate-900/40'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <div className={`w-7 h-7 rounded-full border ${isWinnerB ? 'border-[#F5A623] shadow-[0_0_10px_rgba(245,166,35,0.25)]' : 'border-slate-700'} bg-[#0B1226] overflow-hidden flex-shrink-0 flex items-center justify-center`}>
                                   <img
                                     src={`/api/drive-images?type=team&name=${encodeURIComponent(qf.teamB)}&v=1`}
                                     alt={qf.teamB}
@@ -918,103 +1042,125 @@ function DashboardContent() {
                                   />
                                 </div>
                                 <div className="flex flex-col min-w-0">
-                                  <span className={`font-bold truncate text-[11px] leading-tight ${isWinnerB ? 'text-[#F5A623]' : 'text-white'}`}>
+                                  <span title={qf.teamB} className={`font-bold truncate text-[11.5px] leading-snug ${isWinnerB ? 'text-[#F5A623]' : 'text-slate-100'}`}>
                                     {qf.teamB} {isWinnerB && '🏆'}
                                   </span>
-                                  <span className="text-[9px] text-[#F5A623]/80 font-medium leading-tight">{qf.teamBLabel}</span>
+                                  <span className="text-[9.5px] text-slate-400 font-medium leading-tight">{qf.teamBLabel}</span>
                                 </div>
                               </div>
-                              <div className="flex items-center ml-2 flex-shrink-0">
+                              <div className="flex items-center flex-shrink-0">
                                 {hasPlayed ? (
-                                  <span className={`font-mono text-xs font-black px-2 py-0.5 rounded ${
-                                    isWinnerB ? 'bg-[#F5A623] text-[#0B132B]' : 'bg-slate-800 text-slate-400'
+                                  <span className={`font-mono tabular-nums text-[11px] font-black px-2 py-0.5 rounded-lg ${
+                                    isWinnerB ? 'bg-[#F5A623] text-[#0B132B] shadow-sm' : 'bg-slate-800/90 text-slate-400'
                                   }`}>
                                     {qf.aggPtsB} PT
                                   </span>
                                 ) : (
-                                  <span className="font-mono font-bold text-slate-400">-</span>
+                                  <span className="font-mono font-bold text-slate-500 px-1.5">-</span>
                                 )}
                               </div>
                             </div>
                           </div>
 
-                          {/* Sezione Dettaglio Andata e Ritorno */}
+                          {/* Leg Details (100% info preserved: GP, date, fantasy score, cup pts, diff, qualifier) */}
                           {hasPlayed ? (
-                            <div className="mt-2.5 pt-2 border-t border-slate-700/60 space-y-1.5 font-mono text-[10px]">
-                              {/* Andata */}
-                              <div className="flex justify-between items-center bg-[#0B1226]/90 px-2 py-1 rounded border border-slate-800">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="font-bold text-amber-400 text-[9px] uppercase">ANDATA</span>
-                                  <span className="text-slate-500 text-[9px]">({qf.andataGp} {qf.andataDate})</span>
+                            <div className="mt-2.5 pt-2 border-t border-slate-800/80 space-y-1.5 font-mono text-[9.5px] tabular-nums">
+                              <div className="flex items-center justify-between gap-1.5 bg-[#091024]/90 px-2 py-1 rounded-lg border border-slate-800/90">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400 flex-shrink-0"></span>
+                                  <span className="text-amber-400 font-bold">AND</span>
+                                  <span className="text-slate-400 truncate text-[9px]">{qf.andataGp} {qf.andataDate}</span>
                                 </div>
-                                <div className="flex items-center gap-1.5">
-                                  <span className="text-slate-200 font-bold">{qf.scoreAndataA} - {qf.scoreAndataB}</span>
+                                <div className="flex items-center gap-1 flex-shrink-0">
+                                  <span className="text-slate-100 font-bold">{qf.scoreAndataA}-{qf.scoreAndataB}</span>
                                   <span className="text-amber-400 font-black">({qf.ptsAndataA}-{qf.ptsAndataB})</span>
+                                  {qf.diffAndata !== null && qf.diffAndata !== undefined && (
+                                    <span className="text-slate-400 text-[8.5px]">[{formatDiff(qf.diffAndata)}]</span>
+                                  )}
                                 </div>
                               </div>
 
-                              {/* Ritorno */}
-                              <div className="flex justify-between items-center bg-[#0B1226]/90 px-2 py-1 rounded border border-slate-800">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="font-bold text-cyan-400 text-[9px] uppercase">RITORNO</span>
-                                  <span className="text-slate-500 text-[9px]">({qf.ritornoGp} {qf.ritornoDate})</span>
+                              <div className="flex items-center justify-between gap-1.5 bg-[#091024]/90 px-2 py-1 rounded-lg border border-slate-800/90">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-sky-400 flex-shrink-0"></span>
+                                  <span className="text-sky-400 font-bold">RIT</span>
+                                  <span className="text-slate-400 truncate text-[9px]">{qf.ritornoGp} {qf.ritornoDate}</span>
                                 </div>
-                                <div className="flex items-center gap-1.5">
-                                  <span className="text-slate-200 font-bold">{qf.scoreRitornoA} - {qf.scoreRitornoB}</span>
-                                  <span className="text-cyan-400 font-black">({qf.ptsRitornoA}-{qf.ptsRitornoB})</span>
+                                <div className="flex items-center gap-1 flex-shrink-0">
+                                  <span className="text-slate-100 font-bold">{qf.scoreRitornoA}-{qf.scoreRitornoB}</span>
+                                  <span className="text-sky-400 font-black">({qf.ptsRitornoA}-{qf.ptsRitornoB})</span>
+                                  {qf.diffRitorno !== null && qf.diffRitorno !== undefined && (
+                                    <span className="text-slate-400 text-[8.5px]">[{formatDiff(qf.diffRitorno)}]</span>
+                                  )}
                                 </div>
                               </div>
 
-                              {/* Esito Finale */}
-                              <div className="flex justify-between items-center pt-1 text-[9px] text-emerald-400 border-t border-slate-800/60">
-                                <span className="text-slate-400 uppercase font-semibold">QUALIFICATA:</span>
-                                <span className="font-black text-emerald-300 truncate max-w-[170px] text-right">
-                                  {qf.winner} (agg. {qf.aggregate})
+                              <div className="flex items-center justify-between gap-2 pt-1 text-[9px]">
+                                <span className="text-slate-400 uppercase font-semibold tracking-wide">QUALIFICATA</span>
+                                <span title={`${qf.winner} (agg. ${qf.aggregate})`} className="font-black text-emerald-300 truncate text-right">
+                                  {qf.winner} ({qf.aggregate})
                                 </span>
                               </div>
                             </div>
                           ) : (
-                            <div className="mt-2.5 pt-1.5 border-t border-slate-800/80 text-[9px] text-slate-400 flex justify-between items-center font-mono">
+                            <div className="mt-2.5 pt-2 border-t border-slate-800/80 text-[9.5px] text-slate-400 flex justify-between items-center font-mono">
                               <span>AND: {qf.andataGp}</span>
                               <span>RIT: {qf.ritornoGp}</span>
                             </div>
                           )}
                         </div>
-                      );
-                    })}
-                  </div>
+                      </article>
+                    );
+                  };
 
-                  {/* Column 2: SEMIFINALI */}
-                  <div className="space-y-12 flex flex-col justify-center">
-                    <h3 className="text-center font-black text-[#F5A623] tracking-widest text-xs uppercase mb-2 flex items-center justify-center gap-2">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#F5A623]"></span>
-                      SEMIFINALI (ANDATA & RITORNO)
-                    </h3>
+                  const renderSemiFinalCard = (sf: PlayoffMatchConfig) => {
+                    const isTBD_A = sf.teamA.startsWith('Vincitore');
+                    const isTBD_B = sf.teamB.startsWith('Vincitore');
+                    const isWinnerA = sf.winner === sf.teamA;
+                    const isWinnerB = sf.winner === sf.teamB;
+                    const hasPlayed =
+                      sf.scoreAndataA !== null &&
+                      sf.scoreAndataA !== undefined &&
+                      sf.scoreAndataB !== null &&
+                      sf.scoreAndataB !== undefined;
 
-                    {PLAYOFF_BRACKET.semiFinals.map((sf) => {
-                      const isTBD_A = sf.teamA.startsWith('Vincitore');
-                      const isTBD_B = sf.teamB.startsWith('Vincitore');
+                    return (
+                      <article className="relative flex-1 min-w-0 bg-gradient-to-b from-[#162348]/95 to-[#101935]/95 backdrop-blur-md border border-[#F5A623]/35 hover:border-[#F5A623]/75 rounded-2xl overflow-clip shadow-[0_14px_34px_rgba(0,0,0,0.48)] transition-all duration-200 group">
+                        {/* Amber accent header beam */}
+                        <div className="h-[2px] w-full bg-gradient-to-r from-transparent via-[#F5A623]/70 to-transparent"></div>
 
-                      return (
-                        <div key={sf.id} className="relative bg-[#131C38] border border-slate-700/80 rounded-lg p-3 text-xs shadow-lg transition-all hover:border-[#F5A623]/60 group">
-                          <div className="absolute -top-1 -left-1 w-2.5 h-2.5 border-t-2 border-l-2 border-[#F5A623]"></div>
-                          <div className="absolute -bottom-1 -right-1 w-2.5 h-2.5 border-b-2 border-r-2 border-[#F5A623]"></div>
-
-                          <div className="flex items-center justify-between text-[10px] font-mono font-bold text-slate-400 mb-2 border-b border-slate-700/60 pb-1.5">
-                            <span className="text-[#F5A623] font-black">{sf.name}</span>
-                            <span className="bg-amber-950/80 text-[#F5A623] border border-amber-500/40 px-2 py-0.5 rounded text-[9px] font-bold">
-                              {sf.andataDate} & {sf.ritornoDate}
+                        <div className="p-3.5 text-xs">
+                          <div className="flex items-center justify-between gap-2 mb-2.5 pb-2 border-b border-slate-700/60">
+                            <span className="text-[10px] font-mono font-black tracking-[0.14em] text-[#F5A623] uppercase">
+                              {sf.name}
                             </span>
+                            {hasPlayed ? (
+                              <span className="inline-flex items-center gap-1 bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 px-2 py-0.5 rounded-full text-[9px] font-mono font-black tabular-nums">
+                                RISULTATO {sf.ptsAndataA}-{sf.ptsAndataB}
+                              </span>
+                            ) : (
+                              <span className="bg-amber-500/10 text-[#F5A623] border border-amber-500/30 px-2 py-0.5 rounded-full text-[9px] font-mono font-bold">
+                                {sf.andataDate}
+                              </span>
+                            )}
                           </div>
 
-                          <div className="space-y-2.5">
+                          <div className="space-y-2">
                             {/* Team A */}
-                            <div className="flex items-center justify-between p-1 rounded">
-                              <div className="flex items-center space-x-2.5 min-w-0">
+                            <div
+                              className={`flex items-center justify-between gap-2 px-2 py-2 rounded-xl transition-colors ${
+                                isWinnerA
+                                  ? 'bg-gradient-to-r from-[#F5A623]/18 via-[#F5A623]/6 to-transparent ring-1 ring-inset ring-[#F5A623]/35'
+                                  : isWinnerB
+                                    ? 'opacity-50'
+                                    : 'bg-slate-900/40'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
                                 {isTBD_A ? (
                                   <div className="w-7 h-7 rounded-full bg-slate-800 border border-slate-700 text-slate-400 font-bold flex items-center justify-center text-[10px] flex-shrink-0">?</div>
                                 ) : (
-                                  <div className="w-7 h-7 rounded-full border border-[#F5A623]/60 bg-[#0B1226] overflow-hidden flex-shrink-0 flex items-center justify-center shadow-sm">
+                                  <div className={`w-7 h-7 rounded-full border ${isWinnerA ? 'border-[#F5A623] shadow-[0_0_10px_rgba(245,166,35,0.3)]' : 'border-slate-700'} bg-[#0B1226] overflow-hidden flex-shrink-0 flex items-center justify-center`}>
                                     <img
                                       src={`/api/drive-images?type=team&name=${encodeURIComponent(sf.teamA)}&v=1`}
                                       alt={sf.teamA}
@@ -1025,24 +1171,40 @@ function DashboardContent() {
                                   </div>
                                 )}
                                 <div className="flex flex-col min-w-0">
-                                  <span className={`font-bold truncate text-[11px] leading-tight ${isTBD_A ? 'italic text-slate-300' : 'text-white'}`}>
-                                    {sf.teamA}
+                                  <span title={sf.teamA} className={`font-bold truncate text-[11.5px] leading-snug ${isTBD_A ? 'italic text-slate-300' : isWinnerA ? 'text-[#F5A623]' : 'text-slate-100'}`}>
+                                    {sf.teamA} {isWinnerA && '🏆'}
                                   </span>
-                                  <span className="text-[9px] text-[#F5A623]/80 leading-tight">({sf.teamALabel})</span>
+                                  <span className="text-[9.5px] text-slate-400 font-medium leading-tight">{sf.teamALabel}</span>
                                 </div>
                               </div>
-                              <span className="font-mono font-bold text-slate-400 ml-2">-</span>
+                              <div className="flex items-center flex-shrink-0">
+                                {hasPlayed ? (
+                                  <span className={`font-mono tabular-nums text-[11px] font-black px-2 py-0.5 rounded-lg ${
+                                    isWinnerA ? 'bg-[#F5A623] text-[#0B132B] shadow-sm' : 'bg-slate-800/90 text-slate-400'
+                                  }`}>
+                                    {sf.ptsAndataA} PT
+                                  </span>
+                                ) : (
+                                  <span className="font-mono font-bold text-slate-500 px-1.5">-</span>
+                                )}
+                              </div>
                             </div>
 
-                            <div className="border-t border-slate-800"></div>
-
                             {/* Team B */}
-                            <div className="flex items-center justify-between p-1 rounded">
-                              <div className="flex items-center space-x-2.5 min-w-0">
+                            <div
+                              className={`flex items-center justify-between gap-2 px-2 py-2 rounded-xl transition-colors ${
+                                isWinnerB
+                                  ? 'bg-gradient-to-r from-[#F5A623]/18 via-[#F5A623]/6 to-transparent ring-1 ring-inset ring-[#F5A623]/35'
+                                  : isWinnerA
+                                    ? 'opacity-50'
+                                    : 'bg-slate-900/40'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
                                 {isTBD_B ? (
                                   <div className="w-7 h-7 rounded-full bg-slate-800 border border-slate-700 text-slate-400 font-bold flex items-center justify-center text-[10px] flex-shrink-0">?</div>
                                 ) : (
-                                  <div className="w-7 h-7 rounded-full border border-[#F5A623]/60 bg-[#0B1226] overflow-hidden flex-shrink-0 flex items-center justify-center shadow-sm">
+                                  <div className={`w-7 h-7 rounded-full border ${isWinnerB ? 'border-[#F5A623] shadow-[0_0_10px_rgba(245,166,35,0.3)]' : 'border-slate-700'} bg-[#0B1226] overflow-hidden flex-shrink-0 flex items-center justify-center`}>
                                     <img
                                       src={`/api/drive-images?type=team&name=${encodeURIComponent(sf.teamB)}&v=1`}
                                       alt={sf.teamB}
@@ -1053,79 +1215,317 @@ function DashboardContent() {
                                   </div>
                                 )}
                                 <div className="flex flex-col min-w-0">
-                                  <span className={`font-bold truncate text-[11px] leading-tight ${isTBD_B ? 'italic text-slate-300' : 'text-white'}`}>
-                                    {sf.teamB}
+                                  <span title={sf.teamB} className={`font-bold truncate text-[11.5px] leading-snug ${isTBD_B ? 'italic text-slate-300' : isWinnerB ? 'text-[#F5A623]' : 'text-slate-100'}`}>
+                                    {sf.teamB} {isWinnerB && '🏆'}
                                   </span>
-                                  <span className="text-[9px] text-[#F5A623]/80 leading-tight">({sf.teamBLabel})</span>
+                                  <span className="text-[9.5px] text-slate-400 font-medium leading-tight">{sf.teamBLabel}</span>
                                 </div>
                               </div>
-                              <span className="font-mono font-bold text-slate-400 ml-2">-</span>
+                              <div className="flex items-center flex-shrink-0">
+                                {hasPlayed ? (
+                                  <span className={`font-mono tabular-nums text-[11px] font-black px-2 py-0.5 rounded-lg ${
+                                    isWinnerB ? 'bg-[#F5A623] text-[#0B132B] shadow-sm' : 'bg-slate-800/90 text-slate-400'
+                                  }`}>
+                                    {sf.ptsAndataB} PT
+                                  </span>
+                                ) : (
+                                  <span className="font-mono font-bold text-slate-500 px-1.5">-</span>
+                                )}
+                              </div>
                             </div>
                           </div>
 
-                          <div className="mt-2.5 pt-1.5 border-t border-slate-800/80 text-[9px] text-slate-400 flex justify-between items-center font-mono">
-                            <span>AND: {sf.andataGp} ({sf.andataDate})</span>
-                            <span>RIT: {sf.ritornoGp} ({sf.ritornoDate})</span>
-                          </div>
+                          {hasPlayed ? (
+                            <div className="mt-3 pt-2.5 border-t border-slate-700/60 space-y-1.5 font-mono text-[9.5px] tabular-nums">
+                              <div className="flex items-center justify-between gap-1.5 bg-[#091024]/90 px-2 py-1.5 rounded-lg border border-slate-800">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400 flex-shrink-0"></span>
+                                  <span className="text-amber-400 font-bold">{sf.andataGp}</span>
+                                  <span className="text-slate-400 text-[9px]">{sf.andataDate}</span>
+                                </div>
+                                <div className="flex items-center gap-1 flex-shrink-0">
+                                  <span className="text-slate-100 font-bold">{sf.scoreAndataA}-{sf.scoreAndataB}</span>
+                                  <span className="text-emerald-400 font-bold">({formatDiff(sf.diffAndata)})</span>
+                                </div>
+                              </div>
+                              <div className="flex items-center justify-between gap-2 pt-0.5 text-[9px]">
+                                <span className="text-slate-400 uppercase font-semibold tracking-wide">IN FINALE</span>
+                                <span title={sf.winner ?? undefined} className="font-black text-emerald-300 truncate text-right">
+                                  {sf.winner}
+                                </span>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="mt-3 pt-2 border-t border-slate-800/80 text-[9.5px] text-slate-400 flex justify-between items-center font-mono">
+                              <span>{sf.andataGp} ({sf.andataDate})</span>
+                              <span className="font-bold uppercase text-amber-400">GARA SECCA</span>
+                            </div>
+                          )}
                         </div>
-                      );
-                    })}
-                  </div>
+                      </article>
+                    );
+                  };
 
-                  {/* Column 3: GRAN FINALE */}
-                  <div className="flex flex-col justify-center">
-                    <h3 className="text-center font-black text-[#F5A623] tracking-widest text-xs uppercase mb-6 flex items-center justify-center gap-2">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#F5A623]"></span>
-                      GRAN FINALE
-                    </h3>
+                  const isFinalTBD_A = fin.teamA.startsWith('Vincitore');
+                  const isFinalTBD_B = fin.teamB.startsWith('Vincitore');
+                  const isFinalWinnerA = fin.winner === fin.teamA;
+                  const isFinalWinnerB = fin.winner === fin.teamB;
+                  const hasFinalPlayed =
+                    fin.scoreAndataA !== null &&
+                    fin.scoreAndataA !== undefined &&
+                    fin.scoreAndataB !== null &&
+                    fin.scoreAndataB !== undefined;
 
-                    {/* FINALE */}
-                    <div className="relative bg-[#172347] border-2 border-[#F5A623] shadow-[0_0_20px_rgba(245,166,35,0.35)] rounded-lg p-3.5 text-xs">
-                      <div className="absolute -top-1 -left-1 w-2.5 h-2.5 border-t-2 border-l-2 border-[#F5A623]"></div>
-                      <div className="absolute -bottom-1 -right-1 w-2.5 h-2.5 border-b-2 border-r-2 border-[#F5A623]"></div>
+                  return (
+                    <div className="min-w-[1360px] py-2 px-1">
+                      {/* Symmetrical 5-Column Stage Headers */}
+                      <div className="grid grid-cols-[minmax(275px,1fr)_minmax(245px,0.92fr)_minmax(295px,1.08fr)_minmax(245px,0.92fr)_minmax(275px,1fr)] items-end mb-5">
+                        <div className="text-center pr-6">
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-black text-slate-200 tracking-[0.16em] uppercase">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#F5A623]"></span>
+                            QUARTI • LATO SX
+                          </span>
+                          <p className="text-[9.5px] font-mono text-slate-400 mt-0.5">Andata (USA) · Ritorno (MEX)</p>
+                        </div>
 
-                      <div className="flex items-center justify-between text-[10px] font-mono font-bold text-slate-400 mb-2 border-b border-slate-700/80 pb-1.5">
-                        <span className="text-[#F5A623] font-black">{PLAYOFF_BRACKET.final.name}</span>
-                        <span className="text-amber-300 font-semibold">{PLAYOFF_BRACKET.final.andataDate}</span>
+                        <div className="text-center px-5">
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-black text-[#F5A623] tracking-[0.16em] uppercase">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#F5A623]"></span>
+                            SEMIFINALE 1
+                          </span>
+                          <p className="text-[9.5px] font-mono text-slate-400 mt-0.5">Brasile · 08/11 · Gara Secca</p>
+                        </div>
+
+                        <div className="text-center px-2">
+                          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#F5A623]/15 border border-[#F5A623]/50 shadow-[0_0_20px_rgba(245,166,35,0.22)]">
+                            <Trophy className="w-3.5 h-3.5 text-[#F5A623]" />
+                            <span className="text-[11px] font-black text-[#F5A623] tracking-[0.18em] uppercase">GRAN FINALE</span>
+                          </div>
+                          <p className="text-[9.5px] font-mono text-amber-300/90 font-bold mt-1 uppercase">
+                            {fin.andataGp} • Round {fin.calendarRound ?? 23} • {fin.andataDate}
+                          </p>
+                        </div>
+
+                        <div className="text-center px-5">
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-black text-[#F5A623] tracking-[0.16em] uppercase">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#F5A623]"></span>
+                            SEMIFINALE 2
+                          </span>
+                          <p className="text-[9.5px] font-mono text-slate-400 mt-0.5">Brasile · 08/11 · Gara Secca</p>
+                        </div>
+
+                        <div className="text-center pl-6">
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-black text-slate-200 tracking-[0.16em] uppercase">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#F5A623]"></span>
+                            QUARTI • LATO DX
+                          </span>
+                          <p className="text-[9.5px] font-mono text-slate-400 mt-0.5">Andata (USA) · Ritorno (MEX)</p>
+                        </div>
                       </div>
 
-                      <div className="space-y-3">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center space-x-2.5 min-w-0">
-                            <div className="w-6 h-6 rounded-full bg-slate-800 border border-[#F5A623]/60 text-slate-400 font-bold flex items-center justify-center text-[10px] flex-shrink-0">?</div>
-                            <span className="italic text-slate-200 font-medium truncate">{PLAYOFF_BRACKET.final.teamA}</span>
-                          </div>
-                          <span className="font-mono font-bold text-slate-400 ml-2">-</span>
+                      {/* Symmetrical 5-Column Bracket Body: QF-SX -> SF1 -> GRAN FINALE <- SF2 <- QF-DX */}
+                      <div className="grid grid-cols-[minmax(275px,1fr)_minmax(245px,0.92fr)_minmax(295px,1.08fr)_minmax(245px,0.92fr)_minmax(275px,1fr)] items-stretch">
+                        {/* Column 1: QUARTI SINISTRA (QF1 & QF2) */}
+                        <div className="grid grid-rows-2 gap-5">
+                          {leftQFs.map((qf, idx) => (
+                            <div key={qf.id} className="relative flex items-center">
+                              {renderQuarterFinalCard(qf)}
+                              {/* Rounded golden bracket elbow merging QF1 & QF2 into SF1 */}
+                              <div className="w-6 self-stretch relative flex-shrink-0" aria-hidden="true">
+                                {idx === 0 ? (
+                                  <div className="absolute left-0 right-0 top-1/2 -bottom-2.5 border-t-2 border-r-2 border-[#F5A623]/45 rounded-tr-xl"></div>
+                                ) : (
+                                  <div className="absolute left-0 right-0 -top-2.5 bottom-1/2 border-b-2 border-r-2 border-[#F5A623]/45 rounded-br-xl"></div>
+                                )}
+                              </div>
+                            </div>
+                          ))}
                         </div>
-                        <div className="border-t border-slate-700/80"></div>
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center space-x-2.5 min-w-0">
-                            <div className="w-6 h-6 rounded-full bg-slate-800 border border-[#F5A623]/60 text-slate-400 font-bold flex items-center justify-center text-[10px] flex-shrink-0">?</div>
-                            <span className="italic text-slate-200 font-medium truncate">{PLAYOFF_BRACKET.final.teamB}</span>
-                          </div>
-                          <span className="font-mono font-bold text-slate-400 ml-2">-</span>
-                        </div>
-                      </div>
 
-                      <div className="mt-3 pt-2 border-t border-slate-700/80 text-[10px] text-amber-400/90 flex justify-between items-center font-mono">
-                        <span>SEDE: {PLAYOFF_BRACKET.final.andataGp}</span>
-                        <span className="font-bold uppercase tracking-wider text-emerald-400">GARA SECCA</span>
+                        {/* Column 2: SEMIFINALE 1 -> verso il centro */}
+                        <div className="relative flex items-center">
+                          <div className="w-5 h-0.5 bg-[#F5A623]/55 flex-shrink-0 relative" aria-hidden="true">
+                            <span className="absolute -left-1 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-[#F5A623]/80 shadow-[0_0_8px_rgba(245,166,35,0.7)]"></span>
+                          </div>
+                          {renderSemiFinalCard(sfLeft)}
+                          <div className="w-6 h-0.5 bg-gradient-to-r from-[#F5A623]/55 via-[#F5A623] to-[#F5A623] flex-shrink-0" aria-hidden="true"></div>
+                        </div>
+
+                        {/* Column 3: GRAN FINALE (HERO CENTERPIECE — ABU DHABI ROUND 23) */}
+                        <div className="relative flex items-center justify-center">
+                          <div className="relative w-full pt-6">
+                            {/* Floating Championship Trophy Crest */}
+                            <div className="absolute top-0 left-1/2 -translate-x-1/2 z-20 w-12 h-12 rounded-full bg-gradient-to-br from-[#FCD34D] via-[#F5A623] to-[#B45309] border-2 border-amber-100 flex items-center justify-center shadow-[0_0_28px_rgba(245,166,35,0.65)]">
+                              <Trophy className="w-6 h-6 text-[#0B132B]" />
+                            </div>
+
+                            <article className="relative bg-gradient-to-b from-[#1D2E60] via-[#131F44] to-[#0B132B] border-2 border-[#F5A623] shadow-[0_0_45px_rgba(245,166,35,0.24),0_20px_50px_rgba(0,0,0,0.6)] rounded-2xl px-4 pb-4 pt-8 text-xs">
+                              {/* Glowing terminal nodes where both semifinals converge */}
+                              <span className="absolute top-1/2 -left-1.5 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-[#F5A623] ring-2 ring-amber-200/70 shadow-[0_0_12px_#F5A623]" aria-hidden="true"></span>
+                              <span className="absolute top-1/2 -right-1.5 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-[#F5A623] ring-2 ring-amber-200/70 shadow-[0_0_12px_#F5A623]" aria-hidden="true"></span>
+
+                              {/* Venue & Round Header */}
+                              <div className="flex flex-col items-center text-center mb-4 pb-3 border-b border-[#F5A623]/25">
+                                <span className="text-[10px] font-mono font-black tracking-[0.22em] text-[#F5A623] uppercase">
+                                  CRICCHETTO CUP 2026
+                                </span>
+                                <div className="mt-1.5 inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-[#091024]/90 border border-[#F5A623]/35">
+                                  <img
+                                    src="https://flagcdn.com/w40/ae.png"
+                                    alt={fin.andataGp}
+                                    className="w-4 h-3 object-cover rounded-[2px]"
+                                  />
+                                  <span className="text-[10px] font-mono font-bold text-amber-200 uppercase">
+                                    {fin.andataGp} • R{fin.calendarRound ?? 23} • {fin.andataDate}
+                                  </span>
+                                </div>
+                              </div>
+
+                              {/* Finalist Showdown */}
+                              <div className="space-y-2.5">
+                                {/* Finalist A (from Left / SF1) */}
+                                <div
+                                  className={`flex items-center justify-between gap-2.5 p-2.5 rounded-xl border transition-all ${
+                                    isFinalWinnerA
+                                      ? 'bg-[#F5A623]/20 border-[#F5A623] shadow-[0_0_16px_rgba(245,166,35,0.2)]'
+                                      : isFinalWinnerB
+                                        ? 'bg-[#091024]/50 border-slate-800 opacity-55'
+                                        : 'bg-[#091024]/75 border-slate-700/70 hover:border-[#F5A623]/50'
+                                  }`}
+                                >
+                                  <div className="flex items-center gap-3 min-w-0">
+                                    {isFinalTBD_A ? (
+                                      <div className="w-9 h-9 rounded-full bg-slate-800 border border-[#F5A623]/60 text-slate-400 font-bold flex items-center justify-center text-xs flex-shrink-0">?</div>
+                                    ) : (
+                                      <div className="w-9 h-9 rounded-full border-2 border-[#F5A623] bg-[#0B1226] overflow-hidden flex-shrink-0 flex items-center justify-center shadow-[0_0_12px_rgba(245,166,35,0.3)]">
+                                        <img
+                                          src={`/api/drive-images?type=team&name=${encodeURIComponent(fin.teamA)}&v=1`}
+                                          alt={fin.teamA}
+                                          loading="lazy"
+                                          className="w-full h-full object-cover"
+                                          onError={(e: any) => { e.target.style.display = 'none'; }}
+                                        />
+                                      </div>
+                                    )}
+                                    <div className="flex flex-col min-w-0">
+                                      <span className={`font-black text-xs leading-tight line-clamp-2 ${isFinalTBD_A ? 'italic text-slate-200 font-medium' : isFinalWinnerA ? 'text-[#F5A623]' : 'text-white'}`}>
+                                        {fin.teamA} {isFinalWinnerA && '🏆'}
+                                      </span>
+                                      <span className="text-[9.5px] text-[#F5A623]/80 font-mono leading-tight mt-0.5">{fin.teamALabel}</span>
+                                    </div>
+                                  </div>
+                                  <span className={`font-mono tabular-nums font-black text-xs flex-shrink-0 px-2 py-1 rounded-lg ${
+                                    hasFinalPlayed ? (isFinalWinnerA ? 'bg-[#F5A623] text-[#0B132B]' : 'bg-slate-800 text-slate-300') : 'bg-slate-900/90 text-slate-400 border border-slate-800'
+                                  }`}>
+                                    {hasFinalPlayed ? fin.scoreAndataA : '—'}
+                                  </span>
+                                </div>
+
+                                {/* Metallic VS Badge */}
+                                <div className="relative flex items-center justify-center py-1" aria-hidden="true">
+                                  <div className="w-full h-px bg-gradient-to-r from-transparent via-[#F5A623]/60 to-transparent"></div>
+                                  <span className="absolute px-2.5 py-0.5 rounded-full bg-gradient-to-b from-[#1E2E5E] to-[#0D1633] border border-[#F5A623]/70 text-[10px] font-mono font-black tracking-[0.2em] text-[#F5A623] shadow-[0_0_12px_rgba(245,166,35,0.25)]">
+                                    VS
+                                  </span>
+                                </div>
+
+                                {/* Finalist B (from Right / SF2) */}
+                                <div
+                                  className={`flex items-center justify-between gap-2.5 p-2.5 rounded-xl border transition-all ${
+                                    isFinalWinnerB
+                                      ? 'bg-[#F5A623]/20 border-[#F5A623] shadow-[0_0_16px_rgba(245,166,35,0.2)]'
+                                      : isFinalWinnerA
+                                        ? 'bg-[#091024]/50 border-slate-800 opacity-55'
+                                        : 'bg-[#091024]/75 border-slate-700/70 hover:border-[#F5A623]/50'
+                                  }`}
+                                >
+                                  <div className="flex items-center gap-3 min-w-0">
+                                    {isFinalTBD_B ? (
+                                      <div className="w-9 h-9 rounded-full bg-slate-800 border border-[#F5A623]/60 text-slate-400 font-bold flex items-center justify-center text-xs flex-shrink-0">?</div>
+                                    ) : (
+                                      <div className="w-9 h-9 rounded-full border-2 border-[#F5A623] bg-[#0B1226] overflow-hidden flex-shrink-0 flex items-center justify-center shadow-[0_0_12px_rgba(245,166,35,0.3)]">
+                                        <img
+                                          src={`/api/drive-images?type=team&name=${encodeURIComponent(fin.teamB)}&v=1`}
+                                          alt={fin.teamB}
+                                          loading="lazy"
+                                          className="w-full h-full object-cover"
+                                          onError={(e: any) => { e.target.style.display = 'none'; }}
+                                        />
+                                      </div>
+                                    )}
+                                    <div className="flex flex-col min-w-0">
+                                      <span className={`font-black text-xs leading-tight line-clamp-2 ${isFinalTBD_B ? 'italic text-slate-200 font-medium' : isFinalWinnerB ? 'text-[#F5A623]' : 'text-white'}`}>
+                                        {fin.teamB} {isFinalWinnerB && '🏆'}
+                                      </span>
+                                      <span className="text-[9.5px] text-[#F5A623]/80 font-mono leading-tight mt-0.5">{fin.teamBLabel}</span>
+                                    </div>
+                                  </div>
+                                  <span className={`font-mono tabular-nums font-black text-xs flex-shrink-0 px-2 py-1 rounded-lg ${
+                                    hasFinalPlayed ? (isFinalWinnerB ? 'bg-[#F5A623] text-[#0B132B]' : 'bg-slate-800 text-slate-300') : 'bg-slate-900/90 text-slate-400 border border-slate-800'
+                                  }`}>
+                                    {hasFinalPlayed ? fin.scoreAndataB : '—'}
+                                  </span>
+                                </div>
+                              </div>
+
+                              {/* Championship Footer Strip */}
+                              <div className="mt-4 pt-2.5 border-t border-[#F5A623]/25 flex items-center justify-between gap-2 text-[9.5px] font-mono">
+                                <span className="inline-flex items-center gap-1.5 text-amber-200/90 font-bold">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-[#F5A623] animate-pulse"></span>
+                                  YAS MARINA • R{fin.calendarRound ?? 23}
+                                </span>
+                                <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 font-black uppercase tracking-wider text-emerald-300 text-[9px]">
+                                  GARA SECCA
+                                </span>
+                              </div>
+                            </article>
+                          </div>
+                        </div>
+
+                        {/* Column 4: SEMIFINALE 2 <- verso il centro */}
+                        <div className="relative flex items-center">
+                          <div className="w-6 h-0.5 bg-gradient-to-l from-[#F5A623]/55 via-[#F5A623] to-[#F5A623] flex-shrink-0" aria-hidden="true"></div>
+                          {renderSemiFinalCard(sfRight)}
+                          <div className="w-5 h-0.5 bg-[#F5A623]/55 flex-shrink-0 relative" aria-hidden="true">
+                            <span className="absolute -right-1 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-[#F5A623]/80 shadow-[0_0_8px_rgba(245,166,35,0.7)]"></span>
+                          </div>
+                        </div>
+
+                        {/* Column 5: QUARTI DESTRA (QF3 & QF4) */}
+                        <div className="grid grid-rows-2 gap-5">
+                          {rightQFs.map((qf, idx) => (
+                            <div key={qf.id} className="relative flex items-center">
+                              {/* Mirrored rounded golden bracket elbow merging QF3 & QF4 into SF2 */}
+                              <div className="w-6 self-stretch relative flex-shrink-0" aria-hidden="true">
+                                {idx === 0 ? (
+                                  <div className="absolute left-0 right-0 top-1/2 -bottom-2.5 border-t-2 border-l-2 border-[#F5A623]/45 rounded-tl-xl"></div>
+                                ) : (
+                                  <div className="absolute left-0 right-0 -top-2.5 bottom-1/2 border-b-2 border-l-2 border-[#F5A623]/45 rounded-bl-xl"></div>
+                                )}
+                              </div>
+                              {renderQuarterFinalCard(qf)}
+                            </div>
+                          ))}
+                        </div>
                       </div>
                     </div>
-                  </div>
-
-                </div>
+                  );
+                })()}
               </div>
 
-              {/* Custom Gold Scrollbar Bar for Playoff Bracket (With Mouse Drag & Drop Control) */}
-              <div className="mt-3 flex items-center space-x-2 px-1">
-                <span className="text-[#F5A623] text-xs select-none p-1 flex-shrink-0 font-bold">
+              {/* Custom Gold Scrollbar Bar (visibile solo quando il tabellone è più largo del viewport) */}
+              <div className={`mt-3 items-center space-x-2 px-1 relative z-10 ${bracketHasOverflow ? 'flex' : 'hidden'}`}>
+                <button
+                  type="button"
+                  onClick={() => scrollBracketTo('left')}
+                  aria-label="Scorri a sinistra"
+                  className="text-[#F5A623] text-xs select-none p-1 flex-shrink-0 font-bold hover:text-amber-300 transition-colors"
+                >
                   ◀
-                </span>
-                <div 
+                </button>
+                <div
                   onMouseDown={(e) => {
-                    const scrollBox = document.getElementById('finale-scroll-[#F5A623]');
-                    const scrollBoxEl = document.getElementById('finale-scroll-box');
+                    const scrollBoxEl = bracketScrollRef.current;
                     if (!scrollBoxEl) return;
 
                     const track = e.currentTarget;
@@ -1154,18 +1554,23 @@ function DashboardContent() {
                   className="flex-1 h-2 bg-[#F5A623]/20 rounded-full cursor-grab active:cursor-grabbing relative overflow-hidden select-none py-0.5"
                   title="Trascina la barra per scorrere il tabellone"
                 >
-                  <div 
+                  <div
                     className="h-full bg-[#F5A623] rounded-full shadow-[0_0_10px_#F5A623] transition-all duration-75"
                     style={{
-                      width: '60%',
-                      marginLeft: '0%'
+                      width: '40%',
+                      marginLeft: '30%'
                     }}
                     id="finale-scroll-thumb"
                   ></div>
                 </div>
-                <span className="text-[#F5A623] text-xs select-none p-1 flex-shrink-0 font-bold">
+                <button
+                  type="button"
+                  onClick={() => scrollBracketTo('right')}
+                  aria-label="Scorri a destra"
+                  className="text-[#F5A623] text-xs select-none p-1 flex-shrink-0 font-bold hover:text-amber-300 transition-colors"
+                >
                   ▶
-                </span>
+                </button>
               </div>
             </div>
           )}
@@ -1210,16 +1615,17 @@ function DashboardContent() {
               calendarData.map((race, idx) => {
                 const raceDate = new Date(`${race.date}T${race.time || '00:00:00Z'}`);
                 const isPast = raceDate < new Date();
+                const isCupFinal = Number(race.round) === (PLAYOFF_BRACKET.final.calendarRound ?? 23);
 
                 return (
-                  <div key={idx} className={`bg-[#1C2541] rounded-none shadow-[0_8px_30px_rgba(0,0,0,0.5)] border ${isPast ? 'border-slate-700/50 opacity-70' : 'border-[#F5A623]/30'} overflow-hidden relative group hover:border-[#F5A623]/60 transition-colors`}>
+                  <div key={idx} className={`bg-[#1C2541] rounded-none shadow-[0_8px_30px_rgba(0,0,0,0.5)] border ${isCupFinal ? 'border-[#F5A623] ring-1 ring-[#F5A623]/40 shadow-[0_0_25px_rgba(245,166,35,0.2)]' : isPast ? 'border-slate-700/50 opacity-70' : 'border-[#F5A623]/30'} overflow-hidden relative group hover:border-[#F5A623]/60 transition-colors`}>
                     {/* Decorative corners */}
                     <div className={`absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 ${isPast ? 'border-slate-600' : 'border-[#F5A623]'}`}></div>
                     <div className={`absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 ${isPast ? 'border-slate-600' : 'border-[#F5A623]'}`}></div>
                     <div className={`absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 ${isPast ? 'border-slate-600' : 'border-[#F5A623]'}`}></div>
                     <div className={`absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 ${isPast ? 'border-slate-600' : 'border-[#F5A623]'}`}></div>
 
-                    <div className={`px-5 py-3 border-b ${isPast ? 'border-slate-700/50 bg-[#0B132B]/50' : 'border-[#F5A623]/30 bg-[#0B132B]'} flex justify-between items-center`}>
+                    <div className={`px-5 py-3 border-b ${isPast ? 'border-slate-700/50 bg-[#0B132B]/50' : 'border-[#F5A623]/30 bg-[#0B132B]'} flex justify-between items-center gap-2`}>
                       <div className="flex items-center gap-3">
                         <Image
                           src={`https://flagcdn.com/w40/${getCountryCode(race.Circuit.Location.country)}.png`}
@@ -1230,7 +1636,15 @@ function DashboardContent() {
                         />
                         <span className={`text-sm font-black tracking-widest ${isPast ? 'text-slate-500' : 'text-[#F5A623]'}`}>ROUND {race.round}</span>
                       </div>
-                      {isPast && <span className="text-xs font-bold text-slate-500 bg-slate-800 px-2 py-0.5 border border-slate-700">COMPLETATO</span>}
+                      <div className="flex items-center gap-1.5">
+                        {isCupFinal && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-mono font-black tracking-wider text-[#0B132B] bg-gradient-to-r from-[#F5A623] to-amber-300 px-2 py-0.5 rounded-full shadow-[0_0_12px_rgba(245,166,35,0.45)]">
+                            <Trophy className="w-3 h-3" />
+                            FINALE COPPA
+                          </span>
+                        )}
+                        {isPast && <span className="text-xs font-bold text-slate-500 bg-slate-800 px-2 py-0.5 border border-slate-700">COMPLETATO</span>}
+                      </div>
                     </div>
 
                     <div className="p-5">

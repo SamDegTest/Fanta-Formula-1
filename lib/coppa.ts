@@ -189,10 +189,10 @@ export const CUP_TIMELINE = [
   { gp: "SINGAPORE", date: "11/10", stage: "PAUSA", round: 10, isPlayed: true, label: "PAUSA" },
   { gp: "STATI UNITI", date: "25/10", stage: "QUARTI", round: 11, isPlayed: true, label: "QUARTI (AND)" },
   { gp: "MESSICO", date: "01/11", stage: "QUARTI", round: 12, isPlayed: true, label: "QUARTI (RIT)" },
-  { gp: "BRASILE", date: "08/11", stage: "SEMIFINALE", round: 13, isPlayed: false, label: "SEMIFINALE (AND)" },
-  { gp: "LAS VEGAS", date: "22/11", stage: "SEMIFINALE", round: 14, isPlayed: false, label: "SEMIFINALE (RIT)" },
-  { gp: "QATAR", date: "29/11", stage: "PAUSA", round: 15, isPlayed: false, label: "PAUSA" },
-  { gp: "ABU DHABI", date: "06/12", stage: "FINALE", round: 16, isPlayed: false, label: "FINALE" }
+  { gp: "BRASILE", date: "08/11", stage: "SEMIFINALE", round: 13, isPlayed: true, label: "SEMIFINALE" },
+  { gp: "LAS VEGAS", date: "22/11", stage: "PAUSA", round: 14, isPlayed: true, label: "PAUSA" },
+  { gp: "QATAR", date: "29/11", stage: "PAUSA", round: 15, isPlayed: true, label: "PAUSA" },
+  { gp: "ABU DHABI", date: "06/12", stage: "FINALE", round: 16, calendarRound: 23, isPlayed: false, label: "FINALE" }
 ];
 
 export function calculateCupMatchResult(scoreA: number | null | undefined, scoreB: number | null | undefined) {
@@ -355,6 +355,7 @@ export interface PlayoffMatchConfig {
   andataDate: string;
   ritornoGp?: string;
   ritornoDate?: string;
+  calendarRound?: number;
   teamA: string;
   teamB: string;
   teamALabel: string;
@@ -492,34 +493,32 @@ export const PLAYOFF_BRACKET: {
       name: "SEMIFINALE 1",
       andataGp: "BRASILE",
       andataDate: "08/11",
-      ritornoGp: "LAS VEGAS",
-      ritornoDate: "22/11",
       teamA: "Habibi motorsport F1 team",
       teamB: "Alette",
       teamALabel: "Vincitore QF1",
       teamBLabel: "Vincitore QF2",
-      scoreAndataA: null,
-      scoreAndataB: null,
-      scoreRitornoA: null,
-      scoreRitornoB: null,
-      winner: null
+      scoreAndataA: 535,
+      scoreAndataB: 503,
+      ptsAndataA: 2,
+      ptsAndataB: 1,
+      diffAndata: 32,
+      winner: "Habibi motorsport F1 team"
     },
     {
       id: "SF2",
       name: "SEMIFINALE 2",
       andataGp: "BRASILE",
       andataDate: "08/11",
-      ritornoGp: "LAS VEGAS",
-      ritornoDate: "22/11",
       teamA: "MERDECESS AMG FORMULA 1 TEAM",
       teamB: "Tunzi Hyperflux Racing",
       teamALabel: "Vincitore QF3",
       teamBLabel: "Vincitore QF4",
-      scoreAndataA: null,
-      scoreAndataB: null,
-      scoreRitornoA: null,
-      scoreRitornoB: null,
-      winner: null
+      scoreAndataA: 577,
+      scoreAndataB: 574,
+      ptsAndataA: 2,
+      ptsAndataB: 1,
+      diffAndata: 3,
+      winner: "MERDECESS AMG FORMULA 1 TEAM"
     }
   ],
   final: {
@@ -527,10 +526,11 @@ export const PLAYOFF_BRACKET: {
     name: "GRAN FINALE",
     andataGp: "ABU DHABI",
     andataDate: "06/12",
-    teamA: "Vincitore SF1",
-    teamB: "Vincitore SF2",
-    teamALabel: "Finalista 1",
-    teamBLabel: "Finalista 2",
+    calendarRound: 23,
+    teamA: "Habibi motorsport F1 team",
+    teamB: "MERDECESS AMG FORMULA 1 TEAM",
+    teamALabel: "Vincitore SF1",
+    teamBLabel: "Vincitore SF2",
     scoreAndataA: null,
     scoreAndataB: null,
     winner: null
